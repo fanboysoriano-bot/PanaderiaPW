@@ -10,7 +10,7 @@
         { id: 'pasteles', name: 'Pasteles', key: 'pasteles' }
     ];
 
-    const money = n => '$' + Number(n || 0).toLocaleString('es-MX', {
+    const money = value => '$' + Number(value || 0).toLocaleString('es-MX', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     }) + ' MXN';
@@ -38,21 +38,21 @@
         return '/' + image.replace(/^\/+/, '');
     };
 
-    const catalogContainer = document.getElementById('catalogo-productos') ||
-        document.getElementById('productos');
+    const $ = id => document.getElementById(id);
 
-    const modalsContainer =
-        document.getElementById('contenedor-modales-productos') ||
-        document.body;
-
-    if (!catalogContainer) {
-        console.error('No se encontró el contenedor del catálogo.');
-        return;
-    }
+    const catalogContainer = $('catalogo-productos');
+    const modalsContainer = $('contenedor-modales-productos');
+    const authContainer = $('contenedor-autenticacion');
+    const checkoutContainer = $('contenedor-checkout');
+    const confirmationContainer = $('contenedor-confirmacion');
 
     let products = [];
     const catalog = new Map();
     let cart = {};
+    let currentUser = null;
+    let pendingCheckout = false;
+    let checkoutBusy = false;
+    let state = { category: '' };
 
     try {
         cart = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -64,21 +64,25 @@
     drawer.id = 'cart-drawer';
 
     drawer.innerHTML = `
-        <div class="cart-backdrop" data-close></div>
+        <div class="cart-backdrop" data-close-cart></div>
 
         <aside class="cart-panel">
             <div class="cart-head">
                 <h3>🛒 Tu pedido</h3>
-                <button data-close aria-label="Cerrar">✕</button>
+                <button data-close-cart aria-label="Cerrar">✕</button>
             </div>
 
             <div class="cart-items"></div>
 
             <div class="cart-foot">
                 <div class="cart-total">
-                    <span>Total</span>
+                    <span>Subtotal</span>
                     <strong id="cart-total">$0.00 MXN</strong>
                 </div>
+
+                <button id="cart-checkout" class="cart-checkout">
+                    Realizar pedido
+                </button>
 
                 <button id="cart-clear" class="cart-clear">
                     Vaciar carrito
@@ -95,7 +99,7 @@
 
     let toastTimer;
 
-    const showToast = message => {
+    function showToast(message) {
         toast.textContent = message;
         toast.classList.add('show');
 
@@ -103,36 +107,41 @@
 
         toastTimer = setTimeout(() => {
             toast.classList.remove('show');
-        }, 1800);
-    };
+        }, 2000);
+    }
 
     const itemsBox = drawer.querySelector('.cart-items');
     const totalEl = drawer.querySelector('#cart-total');
-    const badge = document.getElementById('cart-count');
+    const badge = $('cart-count');
 
-    const saveCart = () => {
-        try {
-            localStorage.setItem(KEY, JSON.stringify(cart));
-        } catch (error) {
-            console.error('No se pudo guardar el carrito:', error);
-        }
-    };
+    function saveCart() {
+        localStorage.setItem(KEY, JSON.stringify(cart));
+    }
+
+    function cartDetails() {
+        return Object.entries(cart)
+            .filter(([id, quantity]) => catalog.has(id) && Number(quantity) > 0)
+            .map(([id, quantity]) => ({
+                product: catalog.get(id),
+                quantity: Number(quantity)
+            }));
+    }
+
+    function cartSubtotal() {
+        return cartDetails().reduce(
+            (total, item) => total + item.product.price * item.quantity,
+            0
+        );
+    }
 
     function renderCart() {
-        const ids = Object.keys(cart).filter(id =>
-            catalog.has(id) && Number(cart[id]) > 0
-        );
+        const items = cartDetails();
 
-        let total = 0;
         let count = 0;
 
-        itemsBox.innerHTML = ids.length
-            ? ids.map(id => {
-                const product = catalog.get(id);
-                const quantity = Number(cart[id]);
+        itemsBox.innerHTML = items.length
+            ? items.map(({ product, quantity }) => {
                 const subtotal = product.price * quantity;
-
-                total += subtotal;
                 count += quantity;
 
                 return `
@@ -144,10 +153,10 @@
                             <small>${money(product.price)} c/u</small>
 
                             <div class="cart-qty">
-                                <button data-act="dec" data-id="${escapeHTML(id)}">−</button>
+                                <button data-act="dec" data-id="${escapeHTML(product.id)}">−</button>
                                 <span>${quantity}</span>
-                                <button data-act="inc" data-id="${escapeHTML(id)}">+</button>
-                                <button data-act="del" data-id="${escapeHTML(id)}" class="cart-del" aria-label="Quitar">🗑</button>
+                                <button data-act="inc" data-id="${escapeHTML(product.id)}">+</button>
+                                <button data-act="del" data-id="${escapeHTML(product.id)}" class="cart-del" aria-label="Eliminar">🗑</button>
                             </div>
                         </div>
 
@@ -157,11 +166,13 @@
             }).join('')
             : '<p class="cart-empty">Tu carrito está vacío.</p>';
 
-        totalEl.textContent = money(total);
+        totalEl.textContent = money(cartSubtotal());
 
         if (badge) badge.textContent = count;
 
-        drawer.classList.toggle('has-items', ids.length > 0);
+        drawer.classList.toggle('has-items', items.length > 0);
+
+        $('cart-checkout').disabled = items.length === 0;
 
         saveCart();
     }
@@ -174,13 +185,11 @@
         cart[id] = (Number(cart[id]) || 0) + 1;
 
         renderCart();
-        showToast(`✔ ${product.name} añadido (${cart[id]})`);
+        showToast(`${product.name} añadido al carrito`);
     }
 
-    function closeModal() {
-        if (window.location.hash.startsWith('#modal-')) {
-            window.location.hash = 'productos';
-        }
+    function closeDrawer() {
+        drawer.classList.remove('open');
     }
 
     function createCard(product) {
@@ -202,7 +211,6 @@
                 </a>
 
                 <div class="info-producto">
-
                     <div>
                         <h4>${escapeHTML(product.name)}</h4>
                         <p>${escapeHTML(product.description)}</p>
@@ -221,7 +229,6 @@
                             </a>
                         </div>
                     </div>
-
                 </div>
             </article>
         `;
@@ -232,7 +239,6 @@
             <div class="modal-overlay" id="modal-${escapeHTML(product.id)}">
 
                 <div class="modal-container">
-
                     <a href="#productos" class="modal-close" aria-label="Cerrar">
                         <i class="fa-solid fa-xmark"></i>
                     </a>
@@ -245,39 +251,28 @@
 
                     <div class="modal-body">
                         <h3 class="modal-title">${escapeHTML(product.name)}</h3>
-
                         <div class="modal-price">${money(product.price)}</div>
-
-                        <p class="modal-desc">
-                            ${escapeHTML(product.description)}
-                        </p>
+                        <p class="modal-desc">${escapeHTML(product.description)}</p>
 
                         <a
                             href="#carrito-${escapeHTML(product.id)}"
                             class="btn-comprar"
-                            style="width:100%; text-align:center; display:block; padding:10px;"
+                            style="width:100%;text-align:center;display:block;padding:10px;"
                         >
                             <i class="fa-solid fa-cart-plus"></i>
                             Añadir al carrito
                         </a>
                     </div>
-
                 </div>
             </div>
         `;
     }
 
     function renderCatalog() {
-        const groups = categories.map(category => {
-            const groupProducts = products.filter(product =>
-                product.categoryKey === category.key
-            );
-
-            return {
-                ...category,
-                products: groupProducts
-            };
-        }).filter(group => group.products.length > 0);
+        const groups = categories.map(category => ({
+            ...category,
+            products: products.filter(product => product.categoryKey === category.key)
+        })).filter(group => group.products.length > 0);
 
         catalogContainer.innerHTML = groups.map(group => `
             <div
@@ -293,60 +288,42 @@
             </div>
         `).join('');
 
-        modalsContainer.innerHTML = products
-            .map(createModal)
-            .join('');
+        modalsContainer.innerHTML = products.map(createModal).join('');
 
-        const emptyMessage = document.getElementById('catalogo-vacio');
-
-        if (emptyMessage) emptyMessage.hidden = products.length > 0;
-
-        const loading = catalogContainer.querySelector('.catalogo-cargando');
-
-        if (loading) loading.remove();
+        $('catalogo-vacio').hidden = products.length > 0;
 
         applyFilters();
     }
 
     function applyFilters() {
-        const input = document.querySelector('.search-box input');
-        const query = normalize(input?.value || '');
-
+        const query = normalize($('buscador-productos')?.value || '');
         const sections = catalogContainer.querySelectorAll('.categoria-seccion');
 
-        let visibleProducts = 0;
+        let visibleCount = 0;
 
         sections.forEach(section => {
-            let visibleInSection = 0;
+            let sectionCount = 0;
 
             section.querySelectorAll('article').forEach(article => {
-                const matchesSearch = normalize(article.textContent).includes(query);
-                const matchesCategory =
-                    !state.category || section.dataset.categorySection === state.category;
+                const matchText = normalize(article.textContent).includes(query);
+                const matchCategory = !state.category ||
+                    section.dataset.categorySection === state.category;
 
-                const visible = matchesSearch && matchesCategory;
+                const visible = matchText && matchCategory;
 
                 article.style.display = visible ? '' : 'none';
 
                 if (visible) {
-                    visibleInSection++;
-                    visibleProducts++;
+                    sectionCount++;
+                    visibleCount++;
                 }
             });
 
-            section.style.display = visibleInSection > 0 ? '' : 'none';
+            section.style.display = sectionCount ? '' : 'none';
         });
 
-        const emptyMessage = document.getElementById('catalogo-vacio');
-
-        if (emptyMessage) {
-            emptyMessage.hidden = visibleProducts > 0;
-        }
+        $('catalogo-vacio').hidden = visibleCount > 0;
     }
-
-    const state = {
-        category: ''
-    };
 
     async function loadProducts() {
         try {
@@ -361,12 +338,10 @@
             const data = await response.json();
 
             if (!Array.isArray(data)) {
-                throw new Error('La API no devolvió una lista de productos.');
+                throw new Error('La API no devolvió una lista de productos');
             }
 
             products = data.map(item => {
-                const categoryKey = normalize(item.categoria);
-
                 const id = String(item._id || item.id || '');
 
                 if (!id) return null;
@@ -375,7 +350,7 @@
                     id,
                     name: String(item.nombre || 'Producto'),
                     category: String(item.categoria || ''),
-                    categoryKey,
+                    categoryKey: normalize(item.categoria),
                     description: String(item.descripcion || ''),
                     price: Number(item.precio || 0),
                     image: imageURL(item.imagen),
@@ -385,9 +360,7 @@
 
             catalog.clear();
 
-            products.forEach(product => {
-                catalog.set(product.id, product);
-            });
+            products.forEach(product => catalog.set(product.id, product));
 
             Object.keys(cart).forEach(id => {
                 if (!catalog.has(id) || Number(cart[id]) <= 0) {
@@ -398,20 +371,17 @@
             renderCatalog();
             renderCart();
 
-            console.log(`${products.length} productos cargados desde MongoDB.`);
+            console.log(`${products.length} productos cargados desde MongoDB`);
+
         } catch (error) {
             console.error('Error al cargar productos:', error);
 
             catalogContainer.innerHTML = `
-                <div style="padding:30px;text-align:center;">
-                    <i class="fa-solid fa-triangle-exclamation"
-                       style="font-size:35px;color:#c10000;"></i>
-
+                <div class="flow-error">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
                     <h3>No se pudieron cargar los productos</h3>
-
                     <p>Comprueba la conexión con el servidor.</p>
-
-                    <button onclick="location.reload()" class="btn-comprar">
+                    <button onclick="location.reload()" class="flow-primary">
                         Intentar nuevamente
                     </button>
                 </div>
@@ -419,20 +389,563 @@
         }
     }
 
+    function updateAccountButton() {
+        const label = $('estado-cuenta');
+
+        if (label) {
+            label.textContent = currentUser
+                ? currentUser.nombre.split(' ')[0]
+                : 'Mi cuenta';
+        }
+    }
+
+    function showAuth(mode = 'login', message = '') {
+        authContainer.innerHTML = `
+            <div class="flow-overlay is-open">
+                <section class="flow-card">
+
+                    <button type="button" class="flow-close" data-close-auth>
+                        ×
+                    </button>
+
+                    <div class="flow-heading">
+                        <i class="fa-solid fa-user-circle"></i>
+                        <h2>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2>
+                        <p>Panadería La Magnífica</p>
+                    </div>
+
+                    <div class="flow-tabs">
+                        <button type="button" data-auth-mode="login" class="${mode === 'login' ? 'active' : ''}">
+                            Iniciar sesión
+                        </button>
+
+                        <button type="button" data-auth-mode="register" class="${mode === 'register' ? 'active' : ''}">
+                            Registrarme
+                        </button>
+                    </div>
+
+                    <div class="flow-message" role="alert">${escapeHTML(message)}</div>
+
+                    ${mode === 'login' ? `
+                        <form id="login-form" class="flow-form">
+                            <label>Correo electrónico</label>
+                            <input type="email" name="email" required autocomplete="email">
+
+                            <label>Contraseña</label>
+                            <input type="password" name="password" required autocomplete="current-password">
+
+                            <button class="flow-primary" type="submit">
+                                Iniciar sesión
+                            </button>
+                        </form>
+                    ` : `
+                        <form id="register-form" class="flow-form">
+                            <label>Nombre completo</label>
+                            <input type="text" name="nombre" required maxlength="100" autocomplete="name">
+
+                            <label>Correo electrónico</label>
+                            <input type="email" name="email" required autocomplete="email">
+
+                            <label>Teléfono</label>
+                            <input type="tel" name="telefono" maxlength="20" autocomplete="tel">
+
+                            <label>Contraseña</label>
+                            <input type="password" name="password" minlength="8" required autocomplete="new-password">
+
+                            <button class="flow-primary" type="submit">
+                                Crear cuenta
+                            </button>
+                        </form>
+                    `}
+
+                </section>
+            </div>
+        `;
+    }
+
+    function showProfile() {
+        authContainer.innerHTML = `
+            <div class="flow-overlay is-open">
+                <section class="flow-card">
+
+                    <button type="button" class="flow-close" data-close-auth>×</button>
+
+                    <div class="flow-heading">
+                        <i class="fa-solid fa-circle-user"></i>
+                        <h2>Mi cuenta</h2>
+                        <p>Sesión iniciada correctamente</p>
+                    </div>
+
+                    <div class="profile-info">
+                        <p><strong>Nombre:</strong> ${escapeHTML(currentUser.nombre)}</p>
+                        <p><strong>Correo:</strong> ${escapeHTML(currentUser.email)}</p>
+                        <p><strong>Teléfono:</strong> ${escapeHTML(currentUser.telefono || 'No registrado')}</p>
+                    </div>
+
+                    <button type="button" class="flow-primary" data-logout>
+                        Cerrar sesión
+                    </button>
+
+                </section>
+            </div>
+        `;
+    }
+
+    async function checkSession() {
+        try {
+            const response = await fetch('/api/auth/me', {
+                credentials: 'same-origin'
+            });
+
+            if (!response.ok) {
+                currentUser = null;
+                updateAccountButton();
+                return;
+            }
+
+            const data = await response.json();
+            currentUser = data.usuario || null;
+
+        } catch (error) {
+            currentUser = null;
+        }
+
+        updateAccountButton();
+    }
+
+    async function authenticate(form, endpoint) {
+        const submit = form.querySelector('button[type="submit"]');
+        const message = authContainer.querySelector('.flow-message');
+
+        submit.disabled = true;
+        submit.textContent = 'Procesando...';
+
+        try {
+            const body = Object.fromEntries(new FormData(form).entries());
+
+            const response = await fetch(`/api/auth/${endpoint}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(body)
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.mensaje || 'No se pudo completar la solicitud');
+            }
+
+            currentUser = data.usuario;
+            updateAccountButton();
+
+            authContainer.innerHTML = '';
+
+            showToast(data.mensaje);
+
+            if (pendingCheckout) {
+                pendingCheckout = false;
+                showCheckout('delivery');
+            } else {
+                showProfile();
+            }
+
+        } catch (error) {
+            message.textContent = error.message;
+            submit.disabled = false;
+            submit.textContent = endpoint === 'login'
+                ? 'Iniciar sesión'
+                : 'Crear cuenta';
+        }
+    }
+
+    function openAccount() {
+        if (currentUser) {
+            showProfile();
+        } else {
+            showAuth('login');
+        }
+    }
+
+    function summaryHTML(includeShipping = false) {
+        const items = cartDetails();
+        const subtotal = cartSubtotal();
+        const shipping = includeShipping ? 100 : 0;
+
+        return `
+            <div class="checkout-summary">
+                <h3>Resumen de tu compra</h3>
+
+                ${items.map(({ product, quantity }) => `
+                    <div class="checkout-line">
+                        <span>${quantity} × ${escapeHTML(product.name)}</span>
+                        <strong>${money(product.price * quantity)}</strong>
+                    </div>
+                `).join('')}
+
+                <div class="checkout-line">
+                    <span>Subtotal</span>
+                    <strong>${money(subtotal)}</strong>
+                </div>
+
+                <div class="checkout-line">
+                    <span>Envío</span>
+                    <strong>${money(shipping)}</strong>
+                </div>
+
+                <div class="checkout-total">
+                    <span>Total</span>
+                    <strong>${money(subtotal + shipping)}</strong>
+                </div>
+            </div>
+        `;
+    }
+
+    function showCheckout(stage = 'delivery') {
+        if (!currentUser) {
+            pendingCheckout = true;
+            showAuth('login', 'Inicia sesión para continuar con tu pedido.');
+            return;
+        }
+
+        if (!cartDetails().length) {
+            showToast('Tu carrito está vacío');
+            return;
+        }
+
+        checkoutBusy = false;
+
+        checkoutContainer.innerHTML = `
+            <div class="flow-overlay is-open">
+                <section class="flow-card flow-card-wide">
+
+                    <button type="button" class="flow-close" data-close-checkout>×</button>
+
+                    <div class="flow-heading">
+                        <i class="fa-solid fa-basket-shopping"></i>
+                        <h2>Finalizar pedido</h2>
+                        <p>Hola, ${escapeHTML(currentUser.nombre)}</p>
+                    </div>
+
+                    <div id="checkout-content"></div>
+
+                </section>
+            </div>
+        `;
+
+        renderCheckoutStage(stage);
+    }
+
+    function renderCheckoutStage(stage) {
+        const content = $('checkout-content');
+
+        if (!content) return;
+
+        if (stage === 'delivery') {
+            content.innerHTML = `
+                <div class="flow-step">Paso 1 de 2 · Selección de entrega</div>
+
+                <h3 class="flow-subtitle">¿Cómo deseas recibir tu pedido?</h3>
+
+                <div class="delivery-options">
+                    <button type="button" class="delivery-option" data-delivery="tienda">
+                        <i class="fa-solid fa-store"></i>
+                        <strong>Recoger en tienda</strong>
+                        <span>Sin costo de envío</span>
+                    </button>
+
+                    <button type="button" class="delivery-option" data-delivery="domicilio">
+                        <i class="fa-solid fa-truck"></i>
+                        <strong>Entrega a domicilio</strong>
+                        <span>Envío de $100.00 MXN</span>
+                    </button>
+                </div>
+
+                ${summaryHTML(false)}
+            `;
+        }
+
+        if (stage === 'payment') {
+            content.innerHTML = `
+                <div class="flow-step">Paso 2 · Pago en tienda</div>
+
+                <h3 class="flow-subtitle">Selecciona tu método de pago</h3>
+
+                <div class="delivery-options">
+                    <button type="button" class="delivery-option" data-payment="efectivo">
+                        <i class="fa-solid fa-money-bill-wave"></i>
+                        <strong>Efectivo</strong>
+                        <span>Pagas al recoger tu pedido</span>
+                    </button>
+
+                    <button type="button" class="delivery-option" data-payment="tarjeta">
+                        <i class="fa-solid fa-credit-card"></i>
+                        <strong>Tarjeta</strong>
+                        <span>Pago simulado, sin cargo bancario</span>
+                    </button>
+                </div>
+
+                ${summaryHTML(false)}
+
+                <button type="button" class="flow-secondary" data-checkout-back="delivery">
+                    Regresar
+                </button>
+            `;
+        }
+
+        if (stage === 'address') {
+            const address = currentUser.direccion || {};
+
+            content.innerHTML = `
+                <div class="flow-step">Paso 2 · Datos de entrega</div>
+
+                <h3 class="flow-subtitle">¿Dónde entregamos tu pedido?</h3>
+
+                <form id="address-form" class="flow-form flow-form-grid">
+
+                    <div>
+                        <label>Nombre del destinatario</label>
+                        <input name="destinatario" required maxlength="100"
+                               value="${escapeHTML(address.destinatario || currentUser.nombre)}">
+                    </div>
+
+                    <div>
+                        <label>Teléfono de contacto</label>
+                        <input name="telefono" type="tel" required maxlength="20"
+                               value="${escapeHTML(address.telefono || currentUser.telefono || '')}">
+                    </div>
+
+                    <div class="form-full">
+                        <label>Calle</label>
+                        <input name="calle" required maxlength="120"
+                               value="${escapeHTML(address.calle || '')}">
+                    </div>
+
+                    <div>
+                        <label>Número exterior</label>
+                        <input name="numeroExterior" required maxlength="20"
+                               value="${escapeHTML(address.numeroExterior || '')}">
+                    </div>
+
+                    <div>
+                        <label>Número interior (opcional)</label>
+                        <input name="numeroInterior" maxlength="20"
+                               value="${escapeHTML(address.numeroInterior || '')}">
+                    </div>
+
+                    <div>
+                        <label>Colonia</label>
+                        <input name="colonia" required maxlength="100"
+                               value="${escapeHTML(address.colonia || '')}">
+                    </div>
+
+                    <div>
+                        <label>Código postal</label>
+                        <input name="codigoPostal" required maxlength="10"
+                               value="${escapeHTML(address.codigoPostal || '')}">
+                    </div>
+
+                    <div>
+                        <label>Municipio o alcaldía</label>
+                        <input name="municipio" required maxlength="100"
+                               value="${escapeHTML(address.municipio || '')}">
+                    </div>
+
+                    <div>
+                        <label>Estado</label>
+                        <input name="estado" required maxlength="100"
+                               value="${escapeHTML(address.estado || '')}">
+                    </div>
+
+                    <div class="form-full">
+                        <label>Referencias (opcional)</label>
+                        <textarea name="referencias" rows="2" maxlength="300">${escapeHTML(address.referencias || '')}</textarea>
+                    </div>
+
+                    <div class="form-full">
+                        ${summaryHTML(true)}
+                    </div>
+
+                    <p class="form-full flow-note">
+                        El pedido a domicilio se registrará como pagado mediante una simulación.
+                        No se realizará ningún cargo bancario real.
+                    </p>
+
+                    <div class="form-full flow-actions">
+                        <button type="button" class="flow-secondary" data-checkout-back="delivery">
+                            Regresar
+                        </button>
+
+                        <button type="submit" class="flow-primary">
+                            Confirmar pedido
+                        </button>
+                    </div>
+
+                </form>
+            `;
+        }
+    }
+
+    async function submitOrder(data) {
+        if (checkoutBusy) return;
+
+        const button = checkoutContainer.querySelector(
+            'button[data-payment], #address-form button[type="submit"]'
+        );
+
+        checkoutBusy = true;
+
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Registrando pedido...';
+        }
+
+        const items = cartDetails().map(({ product, quantity }) => ({
+            productoId: product.id,
+            cantidad: quantity
+        }));
+
+        try {
+            const response = await fetch('/api/pedidos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    items,
+                    ...data
+                })
+            });
+
+            const result = await response.json();
+
+            if (response.status === 401) {
+                currentUser = null;
+                updateAccountButton();
+                checkoutContainer.innerHTML = '';
+                pendingCheckout = true;
+                showAuth('login', 'Tu sesión terminó. Inicia sesión para continuar.');
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(result.mensaje || 'No se pudo registrar el pedido');
+            }
+
+            cart = {};
+            saveCart();
+            renderCart();
+
+            checkoutContainer.innerHTML = '';
+
+            showConfirmation(result.pedido);
+
+        } catch (error) {
+            showToast(error.message);
+
+            if (button) {
+                button.disabled = false;
+                button.textContent = data.tipoEntrega === 'domicilio'
+                    ? 'Confirmar pedido'
+                    : 'Confirmar pago';
+            }
+
+        } finally {
+            checkoutBusy = false;
+        }
+    }
+
+    function showConfirmation(order) {
+        const delivery = order.tipoEntrega === 'tienda'
+            ? 'Recoger en tienda'
+            : 'Entrega a domicilio';
+
+        const statusClass = order.estado === 'Pendiente de pago'
+            ? 'status-pending'
+            : 'status-paid';
+
+        confirmationContainer.innerHTML = `
+            <div class="flow-overlay is-open">
+                <section class="flow-card flow-card-wide">
+
+                    <div class="confirmation-icon">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+
+                    <div class="flow-heading">
+                        <h2>¡Pedido registrado!</h2>
+                        <p>Gracias por comprar en La Magnífica.</p>
+                    </div>
+
+                    <div class="order-number">
+                        <span>Número de orden</span>
+                        <strong>${escapeHTML(order.numeroOrden)}</strong>
+                    </div>
+
+                    <div class="order-details">
+                        <div><span>Cliente</span><strong>${escapeHTML(order.cliente.nombre)}</strong></div>
+                        <div><span>Entrega</span><strong>${delivery}</strong></div>
+                        <div><span>Método de pago</span><strong>${escapeHTML(order.metodoPago)}</strong></div>
+                        <div><span>Estado</span><strong class="${statusClass}">${escapeHTML(order.estado)}</strong></div>
+                    </div>
+
+                    <div class="checkout-summary">
+                        <h3>Productos</h3>
+
+                        ${order.productos.map(item => `
+                            <div class="checkout-line">
+                                <span>${item.cantidad} × ${escapeHTML(item.nombre)}</span>
+                                <strong>${money(item.subtotal)}</strong>
+                            </div>
+                        `).join('')}
+
+                        <div class="checkout-line">
+                            <span>Subtotal</span>
+                            <strong>${money(order.subtotal)}</strong>
+                        </div>
+
+                        <div class="checkout-line">
+                            <span>Envío</span>
+                            <strong>${money(order.costoEnvio)}</strong>
+                        </div>
+
+                        <div class="checkout-total">
+                            <span>Total</span>
+                            <strong>${money(order.total)}</strong>
+                        </div>
+                    </div>
+
+                    ${order.tipoEntrega === 'tienda' && order.estado === 'Pendiente de pago'
+                        ? '<p class="flow-note">Recuerda pagar el importe al recoger tu pedido en tienda.</p>'
+                        : ''
+                    }
+
+                    <button type="button" class="flow-primary" data-finish>
+                        Volver al catálogo
+                    </button>
+
+                </section>
+            </div>
+        `;
+    }
+
+    async function loadSession() {
+        await checkSession();
+    }
+
     document.addEventListener('error', event => {
-        const img = event.target;
+        const image = event.target;
 
         if (
-            img instanceof HTMLImageElement &&
-            img.classList.contains('producto-imagen') &&
-            !img.dataset.fallback
+            image instanceof HTMLImageElement &&
+            image.classList.contains('producto-imagen') &&
+            !image.dataset.fallback
         ) {
-            img.dataset.fallback = 'true';
-            img.src = DEFAULT_IMAGE;
+            image.dataset.fallback = 'true';
+            image.src = DEFAULT_IMAGE;
         }
     }, true);
 
-    document.addEventListener('click', event => {
+    document.addEventListener('click', async event => {
         const addLink = event.target.closest('a[href^="#carrito-"]');
 
         if (addLink) {
@@ -441,128 +954,208 @@
             const id = addLink.getAttribute('href').replace('#carrito-', '');
 
             addProduct(id);
-            closeModal();
+            closeDrawer();
+
+            if (location.hash.startsWith('#modal-')) {
+                history.replaceState(null, '', location.pathname + location.search);
+            }
+
             return;
         }
 
-        const cartButton = event.target.closest(
-            '#btn-carrito, .cart-btn:not(#btn-cuenta)'
-        );
-
-        if (cartButton) {
-            event.preventDefault();
+        if (event.target.closest('#btn-carrito')) {
             drawer.classList.add('open');
             return;
         }
 
-        if (event.target.closest('[data-close]')) {
-            drawer.classList.remove('open');
+        if (event.target.closest('#btn-cuenta')) {
+            openAccount();
             return;
         }
 
-        const actionButton = event.target.closest('[data-act]');
+        if (event.target.closest('[data-close-cart]')) {
+            closeDrawer();
+            return;
+        }
 
-        if (actionButton) {
-            const id = actionButton.dataset.id;
-            const action = actionButton.dataset.act;
+        if (event.target.closest('[data-close-auth]')) {
+            pendingCheckout = false;
+            authContainer.innerHTML = '';
+            return;
+        }
 
-            if (action === 'inc') {
+        if (event.target.closest('[data-close-checkout]')) {
+            checkoutContainer.innerHTML = '';
+            return;
+        }
+
+        const authMode = event.target.closest('[data-auth-mode]');
+
+        if (authMode) {
+            showAuth(authMode.dataset.authMode);
+            return;
+        }
+
+        if (event.target.closest('[data-logout]')) {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+                credentials: 'same-origin'
+            });
+
+            currentUser = null;
+            updateAccountButton();
+            authContainer.innerHTML = '';
+            showToast('Sesión cerrada correctamente');
+            return;
+        }
+
+        const delivery = event.target.closest('[data-delivery]');
+
+        if (delivery) {
+            renderCheckoutStage(
+                delivery.dataset.delivery === 'tienda'
+                    ? 'payment'
+                    : 'address'
+            );
+            return;
+        }
+
+        const payment = event.target.closest('[data-payment]');
+
+        if (payment) {
+            await submitOrder({
+                tipoEntrega: 'tienda',
+                metodoPago: payment.dataset.payment
+            });
+            return;
+        }
+
+        const back = event.target.closest('[data-checkout-back]');
+
+        if (back) {
+            renderCheckoutStage(back.dataset.checkoutBack);
+            return;
+        }
+
+        if (event.target.closest('#cart-checkout')) {
+            closeDrawer();
+
+            if (!cartDetails().length) {
+                showToast('Tu carrito está vacío');
+                return;
+            }
+
+            if (!currentUser) {
+                pendingCheckout = true;
+                showAuth('login', 'Inicia sesión para poder realizar tu pedido.');
+            } else {
+                showCheckout('delivery');
+            }
+
+            return;
+        }
+
+        const action = event.target.closest('[data-act]');
+
+        if (action) {
+            const id = action.dataset.id;
+
+            if (action.dataset.act === 'inc') {
                 cart[id] = (Number(cart[id]) || 0) + 1;
             }
 
-            if (action === 'dec') {
+            if (action.dataset.act === 'dec') {
                 cart[id] = (Number(cart[id]) || 0) - 1;
 
-                if (cart[id] <= 0) {
-                    delete cart[id];
-                }
+                if (cart[id] <= 0) delete cart[id];
             }
 
-            if (action === 'del') {
+            if (action.dataset.act === 'del') {
                 delete cart[id];
             }
 
             renderCart();
+            return;
         }
-    });
 
-    drawer.querySelector('#cart-clear').addEventListener('click', () => {
-        cart = {};
-        renderCart();
-    });
-
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-            drawer.classList.remove('open');
-            closeModal();
+        if (event.target.closest('#cart-clear')) {
+            cart = {};
+            renderCart();
+            return;
         }
-    });
 
-    const searchInput = document.querySelector('.search-box input');
+        if (event.target.closest('[data-finish]')) {
+            confirmationContainer.innerHTML = '';
+            document.getElementById('productos')?.scrollIntoView({
+                behavior: 'smooth'
+            });
+            return;
+        }
 
-    if (searchInput) {
-        searchInput.addEventListener('input', applyFilters);
-    }
+        const categoryLink = event.target.closest('.barra-categorias a');
 
-    const categoryNav = document.querySelector('.barra-categorias');
+        if (categoryLink) {
+            event.preventDefault();
 
-    if (categoryNav) {
-        categoryNav.addEventListener('click', event => {
-            const link = event.target.closest('a');
+            const value = normalize(categoryLink.dataset.categoria || '');
 
-            if (!link) return;
-
-            const value = normalize(link.dataset.categoria || '');
-            const target = (link.getAttribute('href') || '').replace('#', '');
-
-            if (
-                value === 'todos' ||
-                (!value && (!target || target === ''))
-            ) {
-                state.category = '';
-            } else {
-                const category = categories.find(item =>
-                    item.id === target ||
-                    item.key === value ||
-                    normalize(item.name) === value
-                );
-
-                if (category) {
-                    state.category = category.key;
-                } else if (target === 'productos') {
-                    state.category = '';
-                }
-            }
-
-            applyFilters();
-
-            const section = categories.find(item =>
-                item.key === state.category
+            const category = categories.find(item =>
+                item.key === value ||
+                normalize(item.name) === value
             );
 
-            if (section) {
-                document.getElementById(section.id)?.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
-            } else {
-                document.getElementById('productos')?.scrollIntoView({
-                    behavior: 'smooth'
-                });
-            }
+            state.category = category ? category.key : '';
 
-            event.preventDefault();
-        });
-    }
-
-    const searchForm = document.getElementById('form-busqueda');
-
-    if (searchForm) {
-        searchForm.addEventListener('submit', event => {
-            event.preventDefault();
             applyFilters();
-        });
+
+            const target = category
+                ? $(category.id)
+                : $('productos');
+
+            target?.scrollIntoView({ behavior: 'smooth' });
+        }
+    });
+
+    document.addEventListener('submit', async event => {
+        if (event.target.id === 'login-form') {
+            event.preventDefault();
+            await authenticate(event.target, 'login');
+            return;
+        }
+
+        if (event.target.id === 'register-form') {
+            event.preventDefault();
+            await authenticate(event.target, 'register');
+            return;
+        }
+
+        if (event.target.id === 'address-form') {
+            event.preventDefault();
+
+            const form = event.target;
+            const address = Object.fromEntries(new FormData(form).entries());
+
+            await submitOrder({
+                tipoEntrega: 'domicilio',
+                direccion: address
+            });
+        }
+    });
+
+    $('form-busqueda').addEventListener('submit', event => {
+        event.preventDefault();
+        applyFilters();
+    });
+
+    $('buscador-productos').addEventListener('input', applyFilters);
+
+    async function initialize() {
+        renderCart();
+        await Promise.all([
+            loadProducts(),
+            loadSession()
+        ]);
     }
 
-    loadProducts();
+    initialize();
 })();
