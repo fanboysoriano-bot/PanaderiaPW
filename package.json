@@ -1,6 +1,0 @@
-{
-  "dependencies": {
-    "dotenv": "^18.0.10",
-    "mongodb": "^7.9.1"
-  }
-}
