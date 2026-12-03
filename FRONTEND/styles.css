@@ -1239,3 +1239,257 @@ footer p {
         flex-direction: column;
     }
 }
+
+/* VALIDACION DE CONTRASEÑA */
+.field-help {
+    display: block;
+    width: 100%;
+    color: #777;
+    font-size: 11px;
+    line-height: 1.5;
+    margin-top: -3px;
+    margin-bottom: 5px;
+}
+
+.field-help.valid {
+    color: #28834b;
+}
+
+.field-help.invalid {
+    color: #b00000;
+}
+
+#register-form button:disabled {
+    background: #999;
+    cursor: not-allowed;
+    opacity: .65;
+}
+
+/* PERFIL Y PEDIDOS */
+.profile-orders {
+    margin-top: 22px;
+}
+
+.profile-orders-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.profile-orders-heading h3 {
+    font-family: Georgia, serif;
+    font-size: 18px;
+    color: #222;
+}
+
+.profile-orders-heading button {
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background: #fff;
+    padding: 8px 10px;
+    color: #444;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.profile-orders-heading button:hover {
+    background: #f5f0e6;
+    border-color: #c5a059;
+}
+
+.orders-loading,
+.orders-empty {
+    text-align: center;
+    padding: 25px 12px;
+    color: #777;
+    font-size: 13px;
+}
+
+.orders-empty i {
+    display: block;
+    font-size: 35px;
+    color: #c5a059;
+    margin-bottom: 12px;
+}
+
+.orders-empty h4 {
+    color: #333;
+    margin-bottom: 6px;
+}
+
+.orders-empty button {
+    margin-top: 12px;
+    padding: 9px 15px;
+    background: #1a1a1a;
+    color: #fff;
+    border: 0;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.profile-order {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 14px;
+    padding: 15px;
+    background: #fff;
+    border: 1px solid #e2e2e2;
+    border-radius: 8px;
+    box-shadow: 0 2px 7px rgba(0,0,0,.04);
+}
+
+.profile-order-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #eee;
+}
+
+.profile-order-header > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.order-label {
+    color: #888;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.profile-order-header strong {
+    color: #222;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.order-status {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: bold;
+    background: #eee;
+}
+
+.order-status.status-paid {
+    color: #267a46;
+    background: #e6f4eb;
+}
+
+.order-status.status-pending {
+    color: #976414;
+    background: #fff2d9;
+}
+
+.profile-order-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+    padding: 14px 0;
+}
+
+.profile-order-info div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.profile-order-info span {
+    font-size: 10px;
+    color: #888;
+}
+
+.profile-order-info strong {
+    font-size: 12px;
+    color: #333;
+    overflow-wrap: anywhere;
+}
+
+.profile-order-address {
+    padding: 11px;
+    margin-bottom: 12px;
+    border-radius: 5px;
+    background: #f7f7f7;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.profile-order-address p {
+    color: #555;
+    margin-top: 4px;
+}
+
+.profile-order-address small {
+    color: #777;
+}
+
+.profile-order-details {
+    border-top: 1px solid #eee;
+    padding-top: 12px;
+}
+
+.profile-order-details summary {
+    color: #8b2222;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.order-products {
+    margin-top: 12px;
+}
+
+.order-product,
+.order-total-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+    font-size: 11px;
+}
+
+.order-product span,
+.order-total-line span {
+    color: #666;
+}
+
+.order-product strong,
+.order-total-line strong {
+    color: #333;
+    text-align: right;
+}
+
+.order-total-final {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 10px;
+    color: #171717;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+@media (max-width: 500px) {
+    .profile-order-info {
+        grid-template-columns: 1fr;
+    }
+
+    .profile-orders-heading {
+        align-items: flex-start;
+    }
+
+    .profile-order {
+        padding: 12px;
+    }
+}

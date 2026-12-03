@@ -399,97 +399,396 @@
         }
     }
 
-    function showAuth(mode = 'login', message = '') {
-        authContainer.innerHTML = `
-            <div class="flow-overlay is-open">
-                <section class="flow-card">
+    
+function showAuth(mode = 'login', message = '') {
+    authContainer.innerHTML = `
+        <div class="flow-overlay is-open">
+            <section class="flow-card">
 
-                    <button type="button" class="flow-close" data-close-auth>
-                        ×
+                <button type="button" class="flow-close" data-close-auth>
+                    ×
+                </button>
+
+                <div class="flow-heading">
+                    <i class="fa-solid fa-user-circle"></i>
+                    <h2>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2>
+                    <p>Panadería La Magnífica</p>
+                </div>
+
+                <div class="flow-tabs">
+                    <button type="button" data-auth-mode="login"
+                        class="${mode === 'login' ? 'active' : ''}">
+                        Iniciar sesión
                     </button>
 
-                    <div class="flow-heading">
-                        <i class="fa-solid fa-user-circle"></i>
-                        <h2>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2>
-                        <p>Panadería La Magnífica</p>
-                    </div>
+                    <button type="button" data-auth-mode="register"
+                        class="${mode === 'register' ? 'active' : ''}">
+                        Registrarme
+                    </button>
+                </div>
 
-                    <div class="flow-tabs">
-                        <button type="button" data-auth-mode="login" class="${mode === 'login' ? 'active' : ''}">
+                <div class="flow-message" role="alert">${escapeHTML(message)}</div>
+
+                ${mode === 'login' ? `
+                    <form id="login-form" class="flow-form">
+
+                        <label>Correo electrónico</label>
+                        <input type="email" name="email" required autocomplete="email">
+
+                        <label>Contraseña</label>
+                        <input type="password" name="password" required autocomplete="current-password">
+
+                        <button class="flow-primary" type="submit">
                             Iniciar sesión
                         </button>
+                    </form>
+                ` : `
+                    <form id="register-form" class="flow-form">
 
-                        <button type="button" data-auth-mode="register" class="${mode === 'register' ? 'active' : ''}">
-                            Registrarme
+                        <label>Nombre completo</label>
+                        <input type="text" name="nombre" required maxlength="100" autocomplete="name">
+                        <small class="field-help">Ingresa tu nombre completo.</small>
+
+                        <label>Correo electrónico</label>
+                        <input type="email" name="email" required autocomplete="email">
+                        <small class="field-help">Utiliza un correo al que tengas acceso.</small>
+
+                        <label>Teléfono</label>
+                        <input type="tel" name="telefono" maxlength="20" autocomplete="tel">
+                        <small class="field-help">Este dato es opcional.</small>
+
+                        <label>Contraseña</label>
+                        <input
+                            type="password"
+                            name="password"
+                            id="register-password"
+                            minlength="8"
+                            required
+                            autocomplete="new-password"
+                        >
+
+                        <small id="register-password-help" class="field-help">
+                            Debe tener al menos 8 caracteres, una mayúscula,
+                            una minúscula y un número.
+                        </small>
+
+                        <label>Confirmar contraseña</label>
+                        <input
+                            type="password"
+                            name="confirmPassword"
+                            id="register-confirm-password"
+                            minlength="8"
+                            required
+                            autocomplete="new-password"
+                        >
+
+                        <small id="register-confirm-help" class="field-help">
+                            Repite exactamente la contraseña anterior.
+                        </small>
+
+                        <button class="flow-primary" type="submit" disabled>
+                            Crear cuenta
+                        </button>
+
+                    </form>
+                `}
+            </section>
+        </div>
+    `;
+
+    validatePasswordFields();
+}
+
+
+function validatePasswordFields() {
+    const password = $('register-password');
+    const confirmation = $('register-confirm-password');
+    const submit = $('register-form')?.querySelector('button[type="submit"]');
+
+    if (!password || !confirmation || !submit) return;
+
+    const value = password.value;
+
+    const checks = {
+        length: value.length >= 8,
+        upper: /[A-Z]/.test(value),
+        lower: /[a-z]/.test(value),
+        number: /[0-9]/.test(value)
+    };
+
+    const validPassword = Object.values(checks).every(Boolean);
+    const validConfirmation = value.length > 0 &&
+        value === confirmation.value;
+
+    const passwordHelp = $('register-password-help');
+    const confirmationHelp = $('register-confirm-help');
+
+    passwordHelp.textContent = validPassword
+        ? '✓ Contraseña válida.'
+        : 'Debe tener al menos 8 caracteres, una mayúscula, una minúscula y un número.';
+
+    passwordHelp.className = validPassword
+        ? 'field-help valid'
+        : 'field-help invalid';
+
+    if (!confirmation.value) {
+        confirmationHelp.textContent = 'Repite exactamente la contraseña anterior.';
+    } else {
+        confirmationHelp.textContent = validConfirmation
+            ? '✓ Las contraseñas coinciden.'
+            : 'Las contraseñas no coinciden.';
+    }
+
+    confirmationHelp.className = validConfirmation
+        ? 'field-help valid'
+        : 'field-help invalid';
+
+    submit.disabled = !validPassword || !validConfirmation;
+}
+
+
+    
+function showProfile() {
+    if (!currentUser) {
+        showAuth('login');
+        return;
+    }
+
+    authContainer.innerHTML = `
+        <div class="flow-overlay is-open">
+            <section class="flow-card flow-card-wide">
+
+                <button type="button" class="flow-close" data-close-auth>
+                    ×
+                </button>
+
+                <div class="flow-heading">
+                    <i class="fa-solid fa-circle-user"></i>
+                    <h2>Mi perfil</h2>
+                    <p>Bienvenido, ${escapeHTML(currentUser.nombre)}</p>
+                </div>
+
+                <div class="profile-info">
+                    <h3>Información de mi cuenta</h3>
+
+                    <p><strong>Nombre:</strong> ${escapeHTML(currentUser.nombre)}</p>
+                    <p><strong>Correo:</strong> ${escapeHTML(currentUser.email)}</p>
+                    <p><strong>Teléfono:</strong> ${escapeHTML(currentUser.telefono || 'No registrado')}</p>
+                </div>
+
+                <div class="profile-orders">
+                    <div class="profile-orders-heading">
+                        <h3>
+                            <i class="fa-solid fa-receipt"></i>
+                            Mis pedidos
+                        </h3>
+
+                        <button type="button" data-refresh-orders>
+                            <i class="fa-solid fa-rotate"></i> Actualizar
                         </button>
                     </div>
 
-                    <div class="flow-message" role="alert">${escapeHTML(message)}</div>
+                    <div id="my-orders-content">
+                        <p class="orders-loading">Cargando tus pedidos...</p>
+                    </div>
+                </div>
 
-                    ${mode === 'login' ? `
-                        <form id="login-form" class="flow-form">
-                            <label>Correo electrónico</label>
-                            <input type="email" name="email" required autocomplete="email">
+                <button type="button" class="flow-primary" data-logout>
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    Cerrar sesión
+                </button>
 
-                            <label>Contraseña</label>
-                            <input type="password" name="password" required autocomplete="current-password">
+            </section>
+        </div>
+    `;
 
-                            <button class="flow-primary" type="submit">
-                                Iniciar sesión
-                            </button>
-                        </form>
-                    ` : `
-                        <form id="register-form" class="flow-form">
-                            <label>Nombre completo</label>
-                            <input type="text" name="nombre" required maxlength="100" autocomplete="name">
+    loadMyOrders();
+}
 
-                            <label>Correo electrónico</label>
-                            <input type="email" name="email" required autocomplete="email">
 
-                            <label>Teléfono</label>
-                            <input type="tel" name="telefono" maxlength="20" autocomplete="tel">
+function formatOrderDate(value) {
+    const date = new Date(value);
 
-                            <label>Contraseña</label>
-                            <input type="password" name="password" minlength="8" required autocomplete="new-password">
+    if (Number.isNaN(date.getTime())) {
+        return 'Fecha no disponible';
+    }
 
-                            <button class="flow-primary" type="submit">
-                                Crear cuenta
-                            </button>
-                        </form>
-                    `}
+    return date.toLocaleString('es-MX', {
+        dateStyle: 'long',
+        timeStyle: 'short'
+    });
+}
 
-                </section>
+function renderMyOrders(orders) {
+    const container = $('my-orders-content');
+
+    if (!container) return;
+
+    if (!orders.length) {
+        container.innerHTML = `
+            <div class="orders-empty">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <h4>Aún no tienes pedidos</h4>
+                <p>Cuando realices una compra aparecerá aquí.</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = orders.map(order => {
+        const paid = String(order.estado || '')
+            .toLowerCase()
+            .includes('pagado');
+
+        const productsHTML = (order.productos || []).map(item => `
+            <div class="order-product">
+                <span>
+                    ${Number(item.cantidad)} × ${escapeHTML(item.nombre)}
+                </span>
+                <strong>${money(item.subtotal)}</strong>
+            </div>
+        `).join('');
+
+        const address = order.direccion;
+
+        const addressText = address
+            ? [
+                address.calle,
+                address.numeroExterior,
+                address.numeroInterior,
+                address.colonia,
+                address.municipio,
+                address.estado,
+                address.codigoPostal
+            ].filter(Boolean).join(', ')
+            : '';
+
+        return `
+            <article class="profile-order">
+
+                <div class="profile-order-header">
+                    <div>
+                        <span class="order-label">Orden</span>
+                        <strong>${escapeHTML(order.numeroOrden)}</strong>
+                    </div>
+
+                    <span class="order-status ${paid ? 'status-paid' : 'status-pending'}">
+                        ${escapeHTML(order.estado || 'Sin estado')}
+                    </span>
+                </div>
+
+                <div class="profile-order-info">
+                    <div>
+                        <span>Fecha</span>
+                        <strong>${formatOrderDate(order.fechaCreacion)}</strong>
+                    </div>
+
+                    <div>
+                        <span>Entrega</span>
+                        <strong>
+                            ${order.tipoEntrega === 'domicilio'
+                                ? 'A domicilio'
+                                : 'Recoger en tienda'}
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Pago</span>
+                        <strong>${escapeHTML(order.metodoPago || 'No especificado')}</strong>
+                    </div>
+
+                    <div>
+                        <span>Estado del pago</span>
+                        <strong class="${paid ? 'status-paid' : 'status-pending'}">
+                            ${paid ? 'Pagado' : 'Pendiente de pago'}
+                        </strong>
+                    </div>
+                </div>
+
+                ${addressText ? `
+                    <div class="profile-order-address">
+                        <strong>Dirección de entrega:</strong>
+                        <p>${escapeHTML(addressText)}</p>
+                        ${address.referencias
+                            ? `<small>Referencias: ${escapeHTML(address.referencias)}</small>`
+                            : ''}
+                    </div>
+                ` : ''}
+
+                <details class="profile-order-details">
+                    <summary>Ver productos y detalles</summary>
+
+                    <div class="order-products">
+                        ${productsHTML}
+                    </div>
+
+                    <div class="order-total-line">
+                        <span>Subtotal</span>
+                        <strong>${money(order.subtotal)}</strong>
+                    </div>
+
+                    <div class="order-total-line">
+                        <span>Envío</span>
+                        <strong>${money(order.costoEnvio)}</strong>
+                    </div>
+
+                    <div class="order-total-final">
+                        <span>Total de la compra</span>
+                        <strong>${money(order.total)}</strong>
+                    </div>
+                </details>
+
+            </article>
+        `;
+    }).join('');
+}
+
+async function loadMyOrders() {
+    const container = $('my-orders-content');
+
+    if (!container) return;
+
+    container.innerHTML = '<p class="orders-loading">Consultando tus pedidos...</p>';
+
+    try {
+        const response = await fetch('/api/pedidos/mis-pedidos', {
+            credentials: 'same-origin',
+            cache: 'no-store'
+        });
+
+        if (response.status === 401) {
+            currentUser = null;
+            updateAccountButton();
+            showAuth('login', 'Tu sesión expiró. Inicia sesión nuevamente.');
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error('No se pudieron consultar tus pedidos.');
+        }
+
+        const orders = await response.json();
+
+        if (!Array.isArray(orders)) {
+            throw new Error('La respuesta de pedidos no es válida.');
+        }
+
+        renderMyOrders(orders);
+
+    } catch (error) {
+        console.error('Error al consultar pedidos:', error);
+
+        container.innerHTML = `
+            <div class="orders-empty">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <p>${escapeHTML(error.message)}</p>
+                <button type="button" data-refresh-orders>
+                    Intentar nuevamente
+                </button>
             </div>
         `;
     }
-
-    function showProfile() {
-        authContainer.innerHTML = `
-            <div class="flow-overlay is-open">
-                <section class="flow-card">
-
-                    <button type="button" class="flow-close" data-close-auth>×</button>
-
-                    <div class="flow-heading">
-                        <i class="fa-solid fa-circle-user"></i>
-                        <h2>Mi cuenta</h2>
-                        <p>Sesión iniciada correctamente</p>
-                    </div>
-
-                    <div class="profile-info">
-                        <p><strong>Nombre:</strong> ${escapeHTML(currentUser.nombre)}</p>
-                        <p><strong>Correo:</strong> ${escapeHTML(currentUser.email)}</p>
-                        <p><strong>Teléfono:</strong> ${escapeHTML(currentUser.telefono || 'No registrado')}</p>
-                    </div>
-
-                    <button type="button" class="flow-primary" data-logout>
-                        Cerrar sesión
-                    </button>
-
-                </section>
-            </div>
-        `;
-    }
+}
 
     async function checkSession() {
         try {
@@ -529,6 +828,23 @@
                 credentials: 'same-origin',
                 body: JSON.stringify(body)
             });
+            if (endpoint === 'register') {
+    const validPassword =
+        body.password.length >= 8 &&
+        /[A-Z]/.test(body.password) &&
+        /[a-z]/.test(body.password) &&
+        /[0-9]/.test(body.password);
+
+    if (!validPassword || body.password !== body.confirmPassword) {
+        message.textContent = !validPassword
+            ? 'La contraseña no cumple los requisitos.'
+            : 'Las contraseñas no coinciden.';
+
+        submit.disabled = false;
+        submit.textContent = 'Crear cuenta';
+        return;
+    }
+}
 
             const data = await response.json();
 
@@ -1091,6 +1407,10 @@
             });
             return;
         }
+        if (event.target.closest('[data-refresh-orders]')) {
+    await loadMyOrders();
+    return;
+}
 
         const categoryLink = event.target.closest('.barra-categorias a');
 
@@ -1141,6 +1461,15 @@
             });
         }
     });
+
+document.addEventListener('input', event => {
+    if (
+        event.target.id === 'register-password' ||
+        event.target.id === 'register-confirm-password'
+    ) {
+        validatePasswordFields();
+    }
+});
 
     $('form-busqueda').addEventListener('submit', event => {
         event.preventDefault();

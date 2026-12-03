@@ -69,10 +69,11 @@ function createAuthRouter(db) {
             const email = String(req.body.email || '').trim().toLowerCase();
             const telefono = String(req.body.telefono || '').trim();
             const password = String(req.body.password || '');
+            const confirmPassword = String(req.body.confirmPassword || '');
 
-            if (!nombre || !email || !password) {
+            if (!nombre || !email || !password || !confirmPassword) {
                 return res.status(400).json({
-                    mensaje: 'Completa los campos obligatorios'
+                    mensaje: 'Completa todos los campos obligatorios'
                 });
             }
 
@@ -82,9 +83,20 @@ function createAuthRouter(db) {
                 });
             }
 
-            if (password.length < 8) {
+            if (
+                password.length < 8 ||
+                !/[A-Z]/.test(password) ||
+                !/[a-z]/.test(password) ||
+                !/[0-9]/.test(password)
+            ) {
                 return res.status(400).json({
-                    mensaje: 'La contraseña debe tener al menos 8 caracteres'
+                    mensaje: 'La contraseña debe tener 8 caracteres, una mayúscula, una minúscula y un número'
+                });
+            }
+
+            if (password !== confirmPassword) {
+                return res.status(400).json({
+                    mensaje: 'Las contraseñas no coinciden'
                 });
             }
 
@@ -122,6 +134,7 @@ function createAuthRouter(db) {
                 mensaje: 'Cuenta creada correctamente',
                 usuario: usuarioPublico(usuario)
             });
+
         } catch (error) {
             console.error('Error en registro:', error);
 
@@ -178,6 +191,7 @@ function createAuthRouter(db) {
                 mensaje: 'Inicio de sesión correcto',
                 usuario: usuarioPublico(usuario)
             });
+
         } catch (error) {
             console.error('Error en inicio de sesión:', error);
 
@@ -202,6 +216,7 @@ function createAuthRouter(db) {
             res.json({
                 usuario: usuarioPublico(usuario)
             });
+
         } catch (error) {
             console.error('Error al consultar usuario:', error);
 
