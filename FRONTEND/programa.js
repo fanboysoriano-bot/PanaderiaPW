@@ -53,6 +53,7 @@
     let pendingCheckout = false;
     let checkoutBusy = false;
     let state = { category: '' };
+    let pendingOrderData = null;
 
     try {
         cart = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -916,6 +917,84 @@ async function loadMyOrders() {
             </div>
         `;
     }
+function validateLuhn(number) {
+    let sum = 0;
+    let alternate = false;
+
+    for (let i = number.length - 1; i >= 0; i--) {
+        let digit = Number(number[i]);
+
+        if (alternate) {
+            digit *= 2;
+
+            if (digit > 9) {
+                digit -= 9;
+            }
+        }
+
+        sum += digit;
+        alternate = !alternate;
+    }
+
+    return sum % 10 === 0;
+}
+
+function detectCardBrand(number) {
+    if (/^4/.test(number)) return 'Visa';
+
+    if (/^(5[1-5]|2(2[2-9]|[3-6][0-9]|7[01]|720))/.test(number)) {
+        return 'Mastercard';
+    }
+
+    if (/^3[47]/.test(number)) return 'American Express';
+
+    return 'Tarjeta';
+}
+
+function validateCard(form) {
+    const name = form.elements.nombreTitular.value.trim();
+    const number = form.elements.numeroTarjeta.value.replace(/\s/g, '');
+    const expiry = form.elements.vencimiento.value.trim();
+    const cvv = form.elements.cvv.value.trim();
+
+    const errors = [];
+
+    if (!/^[\p{L}][\p{L}\s'-]{1,59}$/u.test(name)) {
+        errors.push('Escribe el nombre del titular correctamente.');
+    }
+
+    if (
+        !/^\d{13,19}$/.test(number) ||
+        !validateLuhn(number)
+    ) {
+        errors.push('El número de tarjeta no es válido.');
+    }
+
+    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) {
+        errors.push('Escribe una fecha válida en formato MM/AA.');
+    } else {
+        const [month, year] = expiry.split('/').map(Number);
+        const fullYear = 2000 + year;
+        const expiration = new Date(fullYear, month, 0, 23, 59, 59);
+
+        if (expiration < new Date()) {
+            errors.push('La tarjeta está vencida.');
+        }
+    }
+
+    const expectedCVV = number.startsWith('34') ||
+        number.startsWith('37') ? 4 : 3;
+
+    if (!new RegExp(`^\\d{${expectedCVV}}$`).test(cvv)) {
+        errors.push(`El código de seguridad debe tener ${expectedCVV} dígitos.`);
+    }
+
+    return {
+        valid: errors.length === 0,
+        errors,
+        brand: detectCardBrand(number)
+    };
+}
 
     function showCheckout(stage = 'delivery') {
         if (!currentUser) {
@@ -997,7 +1076,7 @@ async function loadMyOrders() {
                     <button type="button" class="delivery-option" data-payment="tarjeta">
                         <i class="fa-solid fa-credit-card"></i>
                         <strong>Tarjeta</strong>
-                        <span>Pago simulado, sin cargo bancario</span>
+                        <span>Ingresa los datos de tu tarjeta</span>
                     </button>
                 </div>
 
@@ -1082,18 +1161,13 @@ async function loadMyOrders() {
                         ${summaryHTML(true)}
                     </div>
 
-                    <p class="form-full flow-note">
-                        El pedido a domicilio se registrará como pagado mediante una simulación.
-                        No se realizará ningún cargo bancario real.
-                    </p>
-
                     <div class="form-full flow-actions">
                         <button type="button" class="flow-secondary" data-checkout-back="delivery">
                             Regresar
                         </button>
 
                         <button type="submit" class="flow-primary">
-                            Confirmar pedido
+                            Continuar al pago
                         </button>
                     </div>
 
@@ -1102,13 +1176,133 @@ async function loadMyOrders() {
         }
     }
 
+function renderCardForm() {
+    const content = $('checkout-content');
+
+    if (!content || !pendingOrderData) return;
+
+    const includeShipping = pendingOrderData.tipoEntrega === 'domicilio';
+
+    content.innerHTML = `
+        <div class="flow-step">Pago · Datos de tarjeta</div>
+
+        <h3 class="flow-subtitle">Información de tu tarjeta</h3>
+
+        <div class="card-preview">
+            <div class="card-preview-top">
+                <span>LA MAGNÍFICA</span>
+                <i class="fa-solid fa-credit-card"></i>
+            </div>
+
+            <div class="card-preview-number" id="card-preview-number">
+                •••• •••• •••• ••••
+            </div>
+
+            <div class="card-preview-bottom">
+                <div>
+                    <small>TITULAR</small>
+                    <strong id="card-preview-name">NOMBRE DEL TITULAR</strong>
+                </div>
+
+                <div>
+                    <small>VENCE</small>
+                    <strong id="card-preview-expiry">MM/AA</strong>
+                </div>
+            </div>
+        </div>
+
+        <form id="card-form" class="flow-form">
+
+            <label>Nombre del titular</label>
+            <input
+                type="text"
+                name="nombreTitular"
+                required
+                maxlength="60"
+                autocomplete="off"
+                placeholder="Como aparece en la tarjeta"
+            >
+
+            <label>Número de tarjeta</label>
+            <input
+                type="text"
+                name="numeroTarjeta"
+                required
+                inputmode="numeric"
+                maxlength="23"
+                autocomplete="off"
+                placeholder="0000 0000 0000 0000"
+            >
+            <small id="card-brand" class="field-help">
+                Visa, Mastercard o American Express
+            </small>
+
+            <div class="flow-form-grid">
+                <div>
+                    <label>Vencimiento</label>
+                    <input
+                        type="text"
+                        name="vencimiento"
+                        required
+                        maxlength="5"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        placeholder="MM/AA"
+                    >
+                </div>
+
+                <div>
+                    <label>CVV</label>
+                    <input
+                        type="password"
+                        name="cvv"
+                        required
+                        maxlength="4"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        placeholder="•••"
+                    >
+                </div>
+            </div>
+
+            <div id="card-errors" class="flow-message" role="alert"></div>
+
+            <div class="card-demo-notice">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span>
+                    Formulario de demostración académica.
+                    Utiliza exclusivamente datos ficticios.
+                    No se realiza ningún cargo bancario.
+                </span>
+            </div>
+
+            ${summaryHTML(includeShipping)}
+
+            <div class="flow-actions">
+                <button
+                    type="button"
+                    class="flow-secondary"
+                    data-card-back
+                >
+                    Regresar
+                </button>
+
+                <button type="submit" class="flow-primary">
+                    <i class="fa-solid fa-lock"></i>
+                    Confirmar pago y pedido
+                </button>
+            </div>
+
+        </form>
+    `;
+}
+    
     async function submitOrder(data) {
         if (checkoutBusy) return;
 
         const button = checkoutContainer.querySelector(
-            'button[data-payment], #address-form button[type="submit"]'
-        );
-
+    'button[data-payment], #address-form button[type="submit"], #card-form button[type="submit"]'
+);
         checkoutBusy = true;
 
         if (button) {
@@ -1336,16 +1530,37 @@ async function loadMyOrders() {
             return;
         }
 
-        const payment = event.target.closest('[data-payment]');
+       const payment = event.target.closest('[data-payment]');
 
-        if (payment) {
-            await submitOrder({
-                tipoEntrega: 'tienda',
-                metodoPago: payment.dataset.payment
-            });
-            return;
-        }
+if (payment) {
+    if (payment.dataset.payment === 'efectivo') {
+        pendingOrderData = null;
 
+        await submitOrder({
+            tipoEntrega: 'tienda',
+            metodoPago: 'efectivo'
+        });
+    } else {
+        pendingOrderData = {
+            tipoEntrega: 'tienda',
+            metodoPago: 'tarjeta'
+        };
+
+        renderCheckoutStage('card');
+        renderCardForm();
+    }
+
+    return;
+}
+if (event.target.closest('[data-card-back]')) {
+    renderCheckoutStage(
+        pendingOrderData?.tipoEntrega === 'domicilio'
+            ? 'address'
+            : 'payment'
+    );
+
+    return;
+}
         const back = event.target.closest('[data-checkout-back]');
 
         if (back) {
@@ -1450,16 +1665,49 @@ async function loadMyOrders() {
         }
 
         if (event.target.id === 'address-form') {
-            event.preventDefault();
+    event.preventDefault();
 
-            const form = event.target;
-            const address = Object.fromEntries(new FormData(form).entries());
+    const form = event.target;
+    const address = Object.fromEntries(new FormData(form).entries());
 
-            await submitOrder({
-                tipoEntrega: 'domicilio',
-                direccion: address
-            });
-        }
+    pendingOrderData = {
+        tipoEntrega: 'domicilio',
+        metodoPago: 'tarjeta',
+        direccion: address
+    };
+
+    renderCheckoutStage('card');
+    renderCardForm();
+
+    return;
+}
+if (event.target.id === 'card-form') {
+    event.preventDefault();
+
+    const form = event.target;
+    const result = validateCard(form);
+    const errors = $('card-errors');
+
+    if (!result.valid) {
+        errors.textContent = result.errors.join(' ');
+        return;
+    }
+
+    if (!pendingOrderData) {
+        errors.textContent = 'No se encontró la información del pedido.';
+        return;
+    }
+
+    errors.textContent = '';
+
+    await submitOrder({
+        ...pendingOrderData,
+        metodoPago: 'tarjeta',
+        pagoValidado: true
+    });
+
+    return;
+}
     });
 
 document.addEventListener('input', event => {
@@ -1469,6 +1717,51 @@ document.addEventListener('input', event => {
     ) {
         validatePasswordFields();
     }
+    if (event.target.name === 'numeroTarjeta') {
+    const input = event.target;
+    const digits = input.value.replace(/\D/g, '').slice(0, 19);
+
+    input.value = digits.replace(/(.{4})/g, '$1 ').trim();
+
+    const brand = $('card-brand');
+    if (brand) {
+        brand.textContent = digits
+            ? detectCardBrand(digits)
+            : 'Visa, Mastercard o American Express';
+    }
+
+    const preview = $('card-preview-number');
+    if (preview) {
+        preview.textContent = input.value || '•••• •••• •••• ••••';
+    }
+}
+
+if (event.target.name === 'vencimiento') {
+    const input = event.target;
+    const digits = input.value.replace(/\D/g, '').slice(0, 4);
+
+    input.value = digits.length > 2
+        ? digits.slice(0, 2) + '/' + digits.slice(2)
+        : digits;
+
+    const preview = $('card-preview-expiry');
+    if (preview) {
+        preview.textContent = input.value || 'MM/AA';
+    }
+}
+
+if (event.target.name === 'nombreTitular') {
+    const preview = $('card-preview-name');
+
+    if (preview) {
+        preview.textContent = event.target.value.trim().toUpperCase()
+            || 'NOMBRE DEL TITULAR';
+    }
+}
+
+if (event.target.name === 'cvv') {
+    event.target.value = event.target.value.replace(/\D/g, '').slice(0, 4);
+}
 });
 
     $('form-busqueda').addEventListener('submit', event => {
@@ -1485,6 +1778,7 @@ document.addEventListener('input', event => {
             loadSession()
         ]);
     }
+    
 
     initialize();
 })();

@@ -14,7 +14,13 @@ function createPedidosRouter(db, authRequired) {
 
     router.post('/', authRequired, async (req, res) => {
         try {
-            const { items, tipoEntrega, metodoPago, direccion } = req.body;
+            const {
+    items,
+    tipoEntrega,
+    metodoPago,
+    direccion,
+    pagoValidado
+} = req.body;
 
             if (!Array.isArray(items) || items.length === 0 || items.length > 40) {
                 return res.status(400).json({
@@ -59,17 +65,67 @@ function createPedidosRouter(db, authRequired) {
             let direccionFinal = null;
 
             if (tipoEntrega === 'tienda') {
-                if (!['efectivo', 'tarjeta'].includes(metodoPago)) {
-                    return res.status(400).json({
-                        mensaje: 'Selecciona un método de pago válido'
-                    });
-                }
+    if (!['efectivo', 'tarjeta'].includes(metodoPago)) {
+        return res.status(400).json({
+            mensaje: 'Selecciona un método de pago válido'
+        });
+    }
 
-                metodoFinal = metodoPago;
-                estado = metodoPago === 'efectivo'
-                    ? 'Pendiente de pago'
-                    : 'Pagado (simulado)';
-            }
+    if (metodoPago === 'tarjeta' && pagoValidado !== true) {
+        return res.status(400).json({
+            mensaje: 'Primero debes completar la validación de tarjeta'
+        });
+    }
+
+    metodoFinal = metodoPago === 'tarjeta' ? 'Tarjeta' : 'Efectivo';
+
+    estado = metodoPago === 'tarjeta'
+        ? 'Pagado'
+        : 'Pendiente de pago';
+}
+
+if (tipoEntrega === 'domicilio') {
+    if (metodoPago !== 'tarjeta' || pagoValidado !== true) {
+        return res.status(400).json({
+            mensaje: 'Debes completar el formulario de tarjeta para solicitar envío a domicilio'
+        });
+    }
+
+    const campos = [
+        'destinatario',
+        'telefono',
+        'calle',
+        'numeroExterior',
+        'colonia',
+        'codigoPostal',
+        'municipio',
+        'estado'
+    ];
+
+    for (const campo of campos) {
+        if (!String(direccion?.[campo] || '').trim()) {
+            return res.status(400).json({
+                mensaje: 'Completa todos los datos obligatorios del domicilio'
+            });
+        }
+    }
+
+    direccionFinal = {
+        destinatario: String(direccion.destinatario).trim(),
+        telefono: String(direccion.telefono).trim(),
+        calle: String(direccion.calle).trim(),
+        numeroExterior: String(direccion.numeroExterior).trim(),
+        numeroInterior: String(direccion.numeroInterior || '').trim(),
+        colonia: String(direccion.colonia).trim(),
+        codigoPostal: String(direccion.codigoPostal).trim(),
+        municipio: String(direccion.municipio).trim(),
+        estado: String(direccion.estado).trim(),
+        referencias: String(direccion.referencias || '').trim()
+    };
+
+    metodoFinal = 'Tarjeta';
+    estado = 'Pagado';
+}
 
             if (tipoEntrega === 'domicilio') {
                 const campos = [
@@ -179,7 +235,6 @@ function createPedidosRouter(db, authRequired) {
                 tipoEntrega,
                 direccion: direccionFinal,
                 metodoPago: metodoFinal,
-                pagoSimulado: tipoEntrega === 'domicilio' || metodoPago === 'tarjeta',
                 subtotal,
                 costoEnvio,
                 total,
