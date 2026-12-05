@@ -69,16 +69,22 @@
 
         <aside class="cart-panel">
             <div class="cart-head">
-                <h3>🛒 Tu pedido</h3>
+                <div class="cart-head-title">
+                    <h3><i class="fa-solid fa-basket-shopping"></i> Mi carrito</h3>
+                    <p>Revisa tus productos antes de continuar</p>
+                </div>
                 <button data-close-cart aria-label="Cerrar">✕</button>
             </div>
 
             <div class="cart-items"></div>
 
             <div class="cart-foot">
-                <div class="cart-total">
-                    <span>Subtotal</span>
-                    <strong id="cart-total">$0.00 MXN</strong>
+                <div class="cart-foot-summary">
+                    <div class="cart-total">
+                        <span>Subtotal de productos</span>
+                        <strong id="cart-total">$0.00 MXN</strong>
+                    </div>
+                    <p><i class="fa-solid fa-circle-info"></i> El costo de entrega se calculará durante el proceso de compra.</p>
                 </div>
 
                 <button id="cart-checkout" class="cart-checkout">
@@ -151,7 +157,8 @@
 
                         <div class="cart-info">
                             <b>${escapeHTML(product.name)}</b>
-                            <small>${money(product.price)} c/u</small>
+                            <small class="cart-category">${escapeHTML(product.category || 'Panadería')}</small>
+                            <small>${money(product.price)} por pieza</small>
 
                             <div class="cart-qty">
                                 <button data-act="dec" data-id="${escapeHTML(product.id)}">−</button>
@@ -165,11 +172,18 @@
                     </div>
                 `;
             }).join('')
-            : '<p class="cart-empty">Tu carrito está vacío.</p>';
+            : `
+                <div class="cart-empty-state">
+                    <i class="fa-solid fa-basket-shopping"></i>
+                    <h4>Tu carrito está vacío</h4>
+                    <p>Agrega tus panes y productos favoritos para comenzar tu pedido.</p>
+                    <button type="button" data-close-cart>Explorar productos</button>
+                </div>
+            `;
 
         totalEl.textContent = money(cartSubtotal());
 
-        if (badge) badge.textContent = count;
+        if (badge) badge.textContent = String(count);
 
         drawer.classList.toggle('has-items', items.length > 0);
 
@@ -630,7 +644,7 @@ function renderMyOrders(orders) {
             <div class="orders-empty">
                 <i class="fa-solid fa-bag-shopping"></i>
                 <h4>Aún no tienes pedidos</h4>
-                <p>Cuando realices una compra aparecerá aquí.</p>
+                <p>En esta sección podrás consultar el estado, la entrega, el pago y el detalle de cada compra.</p>
             </div>
         `;
         return;
@@ -891,7 +905,13 @@ async function loadMyOrders() {
 
         return `
             <div class="checkout-summary">
-                <h3>Resumen de tu compra</h3>
+                <div class="checkout-summary-heading">
+                    <div>
+                        <span>LA MAGNÍFICA</span>
+                        <h3>Resumen de tu compra</h3>
+                    </div>
+                    <i class="fa-solid fa-receipt"></i>
+                </div>
 
                 ${items.map(({ product, quantity }) => `
                     <div class="checkout-line">
@@ -1038,7 +1058,7 @@ function validateCard(form) {
 
         if (stage === 'delivery') {
             content.innerHTML = `
-                <div class="flow-step">Paso 1 de 2 · Selección de entrega</div>
+                <div class="flow-step"><span>01</span> Tu entrega <small>· Selección de modalidad</small></div>
 
                 <h3 class="flow-subtitle">¿Cómo deseas recibir tu pedido?</h3>
 
@@ -1062,7 +1082,7 @@ function validateCard(form) {
 
         if (stage === 'payment') {
             content.innerHTML = `
-                <div class="flow-step">Paso 2 · Pago en tienda</div>
+                <div class="flow-step"><span>02</span> Método de pago <small>· Recoger en tienda</small></div>
 
                 <h3 class="flow-subtitle">Selecciona tu método de pago</h3>
 
@@ -1092,7 +1112,7 @@ function validateCard(form) {
             const address = currentUser.direccion || {};
 
             content.innerHTML = `
-                <div class="flow-step">Paso 2 · Datos de entrega</div>
+                <div class="flow-step"><span>02</span> Dirección de entrega <small>· Datos de envío</small></div>
 
                 <h3 class="flow-subtitle">¿Dónde entregamos tu pedido?</h3>
 
@@ -1184,7 +1204,7 @@ function renderCardForm() {
     const includeShipping = pendingOrderData.tipoEntrega === 'domicilio';
 
     content.innerHTML = `
-        <div class="flow-step">Pago · Datos de tarjeta</div>
+        <div class="flow-step"><span>03</span> Pago con tarjeta <small>· Demostración académica</small></div>
 
         <h3 class="flow-subtitle">Información de tu tarjeta</h3>
 
