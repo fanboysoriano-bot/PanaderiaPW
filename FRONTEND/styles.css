@@ -2258,3 +2258,108 @@ footer p {
         letter-spacing: 1px;
     }
 }
+
+
+/* Pedidos activos e historial de compras */
+.orders-tabs {
+    display: flex;
+    gap: 10px;
+    margin: 18px 0 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #eee7dc;
+}
+
+.orders-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 15px;
+    border: 1px solid #e4ded4;
+    border-radius: 8px;
+    background: #faf9f6;
+    color: #5c554b;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.orders-tabs button:hover {
+    border-color: #c5a059;
+    color: #8a672f;
+}
+
+.orders-tabs button.active {
+    color: #fff;
+    background: #1a1a1a;
+    border-color: #1a1a1a;
+}
+
+.orders-tabs button span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 6px;
+    border-radius: 20px;
+    background: #c5a059;
+    color: #171717;
+    font-size: 11px;
+}
+
+.order-card-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+    padding-top: 13px;
+    border-top: 1px solid #f0ece5;
+}
+
+.order-archive-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border: 1px solid #e5d7c2;
+    border-radius: 7px;
+    background: #fbf7ef;
+    color: #765b32;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.order-archive-btn:hover {
+    background: #f2e7d4;
+    border-color: #c5a059;
+}
+
+.order-archive-btn:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.order-archived-note {
+    color: #68815b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+@media (max-width: 520px) {
+    .orders-tabs {
+        flex-direction: column;
+    }
+    .orders-tabs button {
+        width: 100%;
+    }
+    .order-card-actions {
+        justify-content: stretch;
+    }
+    .order-archive-btn {
+        width: 100%;
+    }
+}

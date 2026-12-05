@@ -54,6 +54,8 @@
     let checkoutBusy = false;
     let state = { category: '' };
     let pendingOrderData = null;
+    let cachedOrders = [];
+    let ordersView = 'active';
 
     try {
         cart = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -564,6 +566,7 @@ function validatePasswordFields() {
 
     
 function showProfile() {
+    ordersView = 'active';
     if (!currentUser) {
         showAuth('login');
         return;
@@ -595,11 +598,21 @@ function showProfile() {
                     <div class="profile-orders-heading">
                         <h3>
                             <i class="fa-solid fa-receipt"></i>
-                            Mis pedidos
+                            Mis compras
                         </h3>
 
                         <button type="button" data-refresh-orders>
                             <i class="fa-solid fa-rotate"></i> Actualizar
+                        </button>
+                    </div>
+
+                    <div class="orders-tabs" role="tablist" aria-label="Secciones de pedidos">
+                        <button type="button" class="active" data-order-view="active" role="tab" aria-selected="true">
+                            <i class="fa-solid fa-box"></i> Pedidos activos
+                            <span id="active-orders-count">0</span>
+                        </button>
+                        <button type="button" data-order-view="history" role="tab" aria-selected="false">
+                            <i class="fa-solid fa-clock-rotate-left"></i> Historial de compras
                         </button>
                     </div>
 
@@ -636,123 +649,104 @@ function formatOrderDate(value) {
 
 function renderMyOrders(orders) {
     const container = $('my-orders-content');
-
     if (!container) return;
 
-    if (!orders.length) {
-        container.innerHTML = `
+    cachedOrders = Array.isArray(orders) ? orders : [];
+
+    const activeOrders = cachedOrders.filter(order => !order.archivado);
+    const historyOrders = cachedOrders.filter(order => Boolean(order.archivado));
+    const count = $('active-orders-count');
+    if (count) count.textContent = String(activeOrders.length);
+
+    document.querySelectorAll('[data-order-view]').forEach(button => {
+        const selected = button.dataset.orderView === ordersView;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-selected', String(selected));
+    });
+
+    const visibleOrders = ordersView === 'history' ? historyOrders : activeOrders;
+
+    if (!visibleOrders.length) {
+        container.innerHTML = ordersView === 'history' ? `
+            <div class="orders-empty">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <h4>Tu historial está vacío</h4>
+                <p>Los pedidos que archives desde Pedidos activos aparecerán aquí. Se conservarán todos sus datos.</p>
+            </div>
+        ` : `
             <div class="orders-empty">
                 <i class="fa-solid fa-bag-shopping"></i>
-                <h4>Aún no tienes pedidos</h4>
-                <p>En esta sección podrás consultar el estado, la entrega, el pago y el detalle de cada compra.</p>
+                <h4>No tienes pedidos activos</h4>
+                <p>Cuando realices una compra aparecerá aquí para que puedas consultar su estado.</p>
             </div>
         `;
         return;
     }
 
-    container.innerHTML = orders.map(order => {
-        const paid = String(order.estado || '')
-            .toLowerCase()
-            .includes('pagado');
-
+    container.innerHTML = visibleOrders.map(order => {
+        const paid = String(order.estado || '').toLowerCase().includes('pagado');
         const productsHTML = (order.productos || []).map(item => `
             <div class="order-product">
-                <span>
-                    ${Number(item.cantidad)} × ${escapeHTML(item.nombre)}
-                </span>
+                <span>${Number(item.cantidad)} × ${escapeHTML(item.nombre)}</span>
                 <strong>${money(item.subtotal)}</strong>
             </div>
         `).join('');
 
         const address = order.direccion;
+        const addressText = address ? [
+            address.calle,
+            address.numeroExterior,
+            address.numeroInterior,
+            address.colonia,
+            address.municipio,
+            address.estado,
+            address.codigoPostal
+        ].filter(Boolean).join(', ') : '';
 
-        const addressText = address
-            ? [
-                address.calle,
-                address.numeroExterior,
-                address.numeroInterior,
-                address.colonia,
-                address.municipio,
-                address.estado,
-                address.codigoPostal
-            ].filter(Boolean).join(', ')
-            : '';
+        const archiveButton = ordersView === 'active' ? `
+            <button type="button" class="order-archive-btn" data-archive-order="${escapeHTML(order._id)}">
+                <i class="fa-solid fa-box-archive"></i> Pasar al historial
+            </button>
+        ` : `
+            <div class="order-archived-note"><i class="fa-solid fa-circle-check"></i> Compra archivada</div>
+        `;
 
         return `
             <article class="profile-order">
-
                 <div class="profile-order-header">
                     <div>
                         <span class="order-label">Orden</span>
                         <strong>${escapeHTML(order.numeroOrden)}</strong>
                     </div>
-
                     <span class="order-status ${paid ? 'status-paid' : 'status-pending'}">
                         ${escapeHTML(order.estado || 'Sin estado')}
                     </span>
                 </div>
 
                 <div class="profile-order-info">
-                    <div>
-                        <span>Fecha</span>
-                        <strong>${formatOrderDate(order.fechaCreacion)}</strong>
-                    </div>
-
-                    <div>
-                        <span>Entrega</span>
-                        <strong>
-                            ${order.tipoEntrega === 'domicilio'
-                                ? 'A domicilio'
-                                : 'Recoger en tienda'}
-                        </strong>
-                    </div>
-
-                    <div>
-                        <span>Pago</span>
-                        <strong>${escapeHTML(order.metodoPago || 'No especificado')}</strong>
-                    </div>
-
-                    <div>
-                        <span>Estado del pago</span>
-                        <strong class="${paid ? 'status-paid' : 'status-pending'}">
-                            ${paid ? 'Pagado' : 'Pendiente de pago'}
-                        </strong>
-                    </div>
+                    <div><span>Fecha</span><strong>${formatOrderDate(order.fechaCreacion)}</strong></div>
+                    <div><span>Entrega</span><strong>${order.tipoEntrega === 'domicilio' ? 'A domicilio' : 'Recoger en tienda'}</strong></div>
+                    <div><span>Pago</span><strong>${escapeHTML(order.metodoPago || 'No especificado')}</strong></div>
+                    <div><span>Estado del pago</span><strong class="${paid ? 'status-paid' : 'status-pending'}">${paid ? 'Pagado' : 'Pendiente de pago'}</strong></div>
                 </div>
 
                 ${addressText ? `
                     <div class="profile-order-address">
                         <strong>Dirección de entrega:</strong>
                         <p>${escapeHTML(addressText)}</p>
-                        ${address.referencias
-                            ? `<small>Referencias: ${escapeHTML(address.referencias)}</small>`
-                            : ''}
+                        ${address.referencias ? `<small>Referencias: ${escapeHTML(address.referencias)}</small>` : ''}
                     </div>
                 ` : ''}
 
                 <details class="profile-order-details">
                     <summary>Ver productos y detalles</summary>
-
-                    <div class="order-products">
-                        ${productsHTML}
-                    </div>
-
-                    <div class="order-total-line">
-                        <span>Subtotal</span>
-                        <strong>${money(order.subtotal)}</strong>
-                    </div>
-
-                    <div class="order-total-line">
-                        <span>Envío</span>
-                        <strong>${money(order.costoEnvio)}</strong>
-                    </div>
-
-                    <div class="order-total-final">
-                        <span>Total de la compra</span>
-                        <strong>${money(order.total)}</strong>
-                    </div>
+                    <div class="order-products">${productsHTML}</div>
+                    <div class="order-total-line"><span>Subtotal</span><strong>${money(order.subtotal)}</strong></div>
+                    <div class="order-total-line"><span>Envío</span><strong>${money(order.costoEnvio)}</strong></div>
+                    <div class="order-total-final"><span>Total de la compra</span><strong>${money(order.total)}</strong></div>
                 </details>
 
+                <div class="order-card-actions">${archiveButton}</div>
             </article>
         `;
     }).join('');
@@ -760,7 +754,6 @@ function renderMyOrders(orders) {
 
 async function loadMyOrders() {
     const container = $('my-orders-content');
-
     if (!container) return;
 
     container.innerHTML = '<p class="orders-loading">Consultando tus pedidos...</p>';
@@ -778,30 +771,64 @@ async function loadMyOrders() {
             return;
         }
 
-        if (!response.ok) {
-            throw new Error('No se pudieron consultar tus pedidos.');
-        }
+        if (!response.ok) throw new Error('No se pudieron consultar tus pedidos.');
 
         const orders = await response.json();
-
-        if (!Array.isArray(orders)) {
-            throw new Error('La respuesta de pedidos no es válida.');
-        }
+        if (!Array.isArray(orders)) throw new Error('La respuesta de pedidos no es válida.');
 
         renderMyOrders(orders);
-
     } catch (error) {
         console.error('Error al consultar pedidos:', error);
-
         container.innerHTML = `
             <div class="orders-empty">
                 <i class="fa-solid fa-triangle-exclamation"></i>
                 <p>${escapeHTML(error.message)}</p>
-                <button type="button" data-refresh-orders>
-                    Intentar nuevamente
-                </button>
+                <button type="button" data-refresh-orders>Intentar nuevamente</button>
             </div>
         `;
+    }
+}
+
+async function archiveOrder(orderId, button) {
+    if (!orderId || button?.disabled) return;
+
+    if (!window.confirm('¿Quieres pasar este pedido al historial de compras? El pedido no se eliminará.')) return;
+
+    if (button) {
+        button.disabled = true;
+        button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Archivando...';
+    }
+
+    try {
+        const response = await fetch(`/api/pedidos/${encodeURIComponent(orderId)}/archivar`, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const result = await response.json();
+
+        if (response.status === 401) {
+            currentUser = null;
+            updateAccountButton();
+            showAuth('login', 'Tu sesión expiró. Inicia sesión nuevamente.');
+            return;
+        }
+        if (!response.ok) throw new Error(result.mensaje || 'No se pudo archivar el pedido.');
+
+        const order = cachedOrders.find(item => String(item._id) === String(orderId));
+        if (order) {
+            order.archivado = true;
+            order.fechaArchivado = result.fechaArchivado || new Date().toISOString();
+        }
+
+        renderMyOrders(cachedOrders);
+        showToast('Pedido enviado al historial');
+    } catch (error) {
+        showToast(error.message);
+        if (button) {
+            button.disabled = false;
+            button.innerHTML = '<i class="fa-solid fa-box-archive"></i> Pasar al historial';
+        }
     }
 }
 
@@ -1642,10 +1669,23 @@ if (event.target.closest('[data-card-back]')) {
             });
             return;
         }
+        const orderViewButton = event.target.closest('[data-order-view]');
+        if (orderViewButton) {
+            ordersView = orderViewButton.dataset.orderView === 'history' ? 'history' : 'active';
+            renderMyOrders(cachedOrders);
+            return;
+        }
+
+        const archiveButton = event.target.closest('[data-archive-order]');
+        if (archiveButton) {
+            await archiveOrder(archiveButton.dataset.archiveOrder, archiveButton);
+            return;
+        }
+
         if (event.target.closest('[data-refresh-orders]')) {
-    await loadMyOrders();
-    return;
-}
+            await loadMyOrders();
+            return;
+        }
 
         const categoryLink = event.target.closest('.barra-categorias a');
 
